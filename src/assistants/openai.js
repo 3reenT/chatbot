@@ -14,13 +14,19 @@ export class Assistant {
     this.#model = model;
   }
 
+  #buildRequest(content, history, stream = false) {
+    return {
+      model: this.#model,
+      messages: [...history, { content, role: "user" }],
+      stream, 
+    };
+  }
+
   async chat(content, history) {
     try {
-      const result = await this.#client.chat.completions.create({
-        model: this.#model,
-        messages: [...history, { content, role: "user" }],
-      });
-
+      const result = await this.#client.chat.completions.create(
+        this.#buildRequest(content, history)
+      );
       return result.choices[0].message.content;
     } catch (error) {
       throw this.#parseError(error);
@@ -29,11 +35,9 @@ export class Assistant {
 
   async *chatStream(content, history) {
     try {
-      const result = await this.#client.chat.completions.create({
-        model: this.#model,
-        messages: [...history, { content, role: "user" }],
-        stream: true,
-      });
+      const result = await this.#client.chat.completions.create(
+        this.#buildRequest(content, history, true)
+      );
 
       for await (const chunk of result) {
         yield chunk.choices[0]?.delta?.content || "";

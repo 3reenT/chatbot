@@ -27,7 +27,7 @@ export function Assistant({ onAssistantChange }) {
     <div className={styles.Assistant}>
       <span>Assistant:</span>
       <select defaultValue={value} onChange={handleValueChange}>
-        <option value="openai">OpenAI</option>
+        <option value="openai">Open AI</option>
         <option value="deepseekai">DeepSeek AI</option>
         <option value="googleai">Google AI</option>
       </select>

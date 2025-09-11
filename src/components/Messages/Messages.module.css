@@ -32,9 +32,18 @@
     align-self: flex-end;
     background: light-dark(#f3f3f3, #303030);
   }
+  &[data-role="assistant"] {
+    align-self: flex-start;
+    background: light-dark(#d4f8d4, #145214); 
+  }
 }
 
-.Message[data-role="assistant"] {
-  align-self: flex-start;                 
-  background: light-dark(#dcfce7, #14532d);
+.Markdown pre {
+  white-space: pre-wrap;
+}
+
+.Markdown pre:has(code) {
+  padding: 8px;
+  border-radius: 8px;
+  background: light-dark(#f9f9f9, #171717);
 }
