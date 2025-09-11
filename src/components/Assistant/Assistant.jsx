@@ -1,9 +1,15 @@
 import { useEffect, useState } from "react";
 import { Assistant as OpenAIAssistant } from "../../assistants/openai";
+import { Assistant as GoogleAIAssistant } from "../../assistants/googleai";
+import { Assistant as DeepSeekAIAssistant } from "../../assistants/deepseekai";
+
 import styles from "./Assistant.module.css";
 
 const assistantMap = {
-  openai: OpenAIAssistant
+  openai: OpenAIAssistant,
+  googleai: GoogleAIAssistant,
+  deepseekai: DeepSeekAIAssistant,
+
 };
 
 export function Assistant({ onAssistantChange }) {
