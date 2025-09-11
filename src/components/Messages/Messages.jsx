@@ -1,6 +1,6 @@
 import { useRef, useEffect, useMemo } from "react";
 import Markdown from "react-markdown";
-import styles from "./Chat.module.css";
+import styles from "./Messages.module.css";
 
 const WELCOME_MESSAGE_GROUP = [
   {
@@ -9,7 +9,7 @@ const WELCOME_MESSAGE_GROUP = [
   },
 ];
 
-export function Chat({ messages }) {
+export function Messages({ messages }) {
   const messagesEndRef = useRef(null);
   const messagesGroups = useMemo(
     () =>
@@ -22,11 +22,15 @@ export function Chat({ messages }) {
   );
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const lastMessage = messages[messages.length - 1];
+
+    if (lastMessage?.role === "user") {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
   }, [messages]);
 
   return (
-    <div className={styles.Chat}>
+    <div className={styles.Messages}>
       {[WELCOME_MESSAGE_GROUP, ...messagesGroups].map(
         (messages, groupIndex) => (
           // Group

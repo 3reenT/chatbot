@@ -1,4 +1,4 @@
-.Chat {
+.Messages {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -24,8 +24,17 @@
   border-radius: 16px;
   font-size: 14px;
 
+  &[data-role="system"] {
+    background: light-dark(#f9dbdb, #6d3030);
+  }
+
   &[data-role="user"] {
     align-self: flex-end;
     background: light-dark(#f3f3f3, #303030);
   }
+}
+
+.Message[data-role="assistant"] {
+  align-self: flex-start;                 
+  background: light-dark(#dcfce7, #14532d);
 }
