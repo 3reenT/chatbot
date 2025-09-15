@@ -1,18 +1,26 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import TextareaAutosize from "react-textarea-autosize";
 import styles from "./Controls.module.css";
 
-export function Controls({ onSend }) {
+export function Controls({ isDisabled = false, onSend }) {
+  const textareaRef = useRef(null);
   const [content, setContent] = useState("");
+
+  useEffect(() => {
+    if (!isDisabled) {
+      textareaRef.current?.focus();
+    }
+  }, [isDisabled]);
 
   function handleContentChange(event) {
     setContent(event.target.value);
   }
 
   function handleContentSend() {
-    if (content.length > 0) {
-      onSend(content);
-      setContent("");
-    }
+    const text = content.trim();
+    if (!text) return;
+    onSend?.(text);
+    setContent("");
   }
 
   function handleEnterPress(event) {
@@ -22,18 +30,31 @@ export function Controls({ onSend }) {
     }
   }
 
+  const sendDisabled = isDisabled || content.trim().length === 0;
+
   return (
     <div className={styles.Controls}>
       <div className={styles.TextAreaContainer}>
-        <textarea
+        <TextareaAutosize
+          ref={textareaRef}
           className={styles.TextArea}
+          disabled={isDisabled}
           placeholder="Message AI Chatbot"
           value={content}
+          minRows={1}
+          maxRows={4}
           onChange={handleContentChange}
           onKeyDown={handleEnterPress}
         />
       </div>
-      <button className={styles.Button} onClick={handleContentSend}>
+
+      <button
+        type="button"
+        className={styles.Button}
+        disabled={sendDisabled}
+        onClick={handleContentSend}
+        aria-label="Send message"
+      >
         <SendIcon />
       </button>
     </div>
@@ -42,14 +63,10 @@ export function Controls({ onSend }) {
 
 function SendIcon() {
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      height="24px"
-      viewBox="0 -960 960 960"
-      width="24px"
-      fill="#5f6368"
-    >
-      <path d="M120-160v-240l320-80-320-80v-240l760 320-760 320Z" />
-    </svg>
+    <span className={styles.Icon} aria-hidden>
+      send
+    </span>
   );
 }
+
+export default Controls;
