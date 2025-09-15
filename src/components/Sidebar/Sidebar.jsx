@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import styles from "./Sidebar.module.css";
 
 export function Sidebar({
@@ -8,7 +8,7 @@ export function Sidebar({
   onActiveChatIdChange,
   onNewChatCreate,
 }) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(true);
 
   function handleSidebarToggle() {
     setIsOpen(!isOpen);
@@ -22,11 +22,12 @@ export function Sidebar({
 
   function handleChatClick(chatId) {
     onActiveChatIdChange(chatId);
-
-    if (isOpen) {
-      setIsOpen(false);
-    }
+    if (isOpen) setIsOpen(false);
   }
+
+  useEffect(() => {
+    if (chats?.length > 0) setIsOpen(true);
+  }, [chats]);
 
   return (
     <>
@@ -39,29 +40,30 @@ export function Sidebar({
       </button>
 
       <div className={styles.Sidebar} data-open={isOpen}>
+        {}
         <button
           className={styles.NewChatButton}
-          disabled={activeChatMessages.length === 0}
           onClick={onNewChatCreate}
         >
           New Chat
         </button>
 
         <ul className={styles.Chats}>
-          {chats
-            .filter(({ messages }) => messages.length > 0)
-            .map((chat) => (
-              <li
-                key={chat.id}
-                className={styles.Chat}
-                data-active={chat.id === activeChatId}
-                onClick={() => handleChatClick(chat.id)}
-              >
-                <button className={styles.ChatButton}>
-                  <div className={styles.ChatTitle}>{chat.title}</div>
-                </button>
-              </li>
-            ))}
+          {(chats ?? []).map((chat) => (
+            <li
+              key={chat.id}
+              className={styles.Chat}
+              data-active={chat.id === activeChatId}
+              onClick={() => handleChatClick(chat.id)}
+            >
+              <button className={styles.ChatButton}>
+                <div className={styles.ChatTitle}>
+                  {chat.title ??
+                    (chat.messages?.[0]?.content?.slice(0, 40) || "Untitled")}
+                </div>
+              </button>
+            </li>
+          ))}
         </ul>
       </div>
 

@@ -5,23 +5,51 @@ import { Chat } from "./components/Chat/Chat";
 import { Assistant } from "./components/Assistant/Assistant";
 import { Theme } from "./components/Theme/Theme";
 import styles from "./App.module.css";
-
 import { initAuth, db, now } from "./lib/firebase";
-import { doc, setDoc, collection, addDoc } from "firebase/firestore";
+import {
+  doc,
+  setDoc,
+  collection,
+  addDoc,
+  getDocs,
+  query,
+  orderBy,
+  onSnapshot,
+  where,
+} from "firebase/firestore";
+
+function pickModelInfo(assistant) {
+  const nameLike = assistant?.name || assistant?.label || assistant?.title || "";
+
+  const model =
+    assistant?.modelId ??
+    assistant?.model ??
+    assistant?.selectedModel ??
+    assistant?.value ??
+    assistant?.id ??
+    (typeof assistant === "string" ? assistant : null) ??
+    "unknown";
+
+  const providerExplicit = assistant?.provider || assistant?.vendor;
+  let provider = providerExplicit;
+  if (!provider) {
+    const n = String(nameLike).toLowerCase();
+    if (/openai|open ai|gpt/.test(n)) provider = "openai";
+    else if (/google|gemini|palm/.test(n)) provider = "googleai";
+    else if (/anthropic|claude/.test(n)) provider = "anthropic";
+  }
+
+  return { model, provider };
+}
 
 function App() {
   const [assistant, setAssistant] = useState();
-  const [chats, setChats] = useState([]);
+  const [chats, setChats] = useState([]);      
   const [activeChatId, setActiveChatId] = useState();
-
   const [uid, setUid] = useState(null);
 
-  const lastCountsRef = useRef({}); 
-
-  const activeChatMessages = useMemo(
-    () => chats.find(({ id }) => id === activeChatId)?.messages ?? [],
-    [chats, activeChatId]
-  );
+  const lastCountsRef = useRef({});
+  const createdInitialRef = useRef(false);
 
   useEffect(() => {
     const unsub = initAuth((user) => setUid(user.uid));
@@ -29,8 +57,82 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (!uid) return;
+
+    (async () => {
+      try {
+        const baseRef = collection(db, "users", uid, "chats");
+
+        let snap;
+        try {
+          const q1 = query(
+            baseRef,
+            where("messageCount", ">", 0),
+            orderBy("updatedAt", "desc")
+          );
+          snap = await getDocs(q1);
+        } catch {
+          const q2 = query(baseRef, orderBy("updatedAt", "desc"));
+          const s = await getDocs(q2);
+          const filtered = s.docs.filter(
+            (d) => (d.data()?.messageCount ?? 0) > 0 || d.data()?.title != null
+          );
+          snap = { docs: filtered };
+        }
+
+        const list = snap.docs.map((d) => ({
+          id: d.id,
+          ...d.data(),
+          messages: [], 
+        }));
+
+        setChats(list);
+
+        if (!activeChatId && list.length > 0) {
+          setActiveChatId((old) => old ?? list[0].id);
+        }
+      } catch (err) {
+        console.error("Failed to load non-empty chats:", err);
+      }
+    })();
+  }, [uid]); 
+
+  useEffect(() => {
+    if (createdInitialRef.current) return;
+    createdInitialRef.current = true;
     handleNewChatCreate();
   }, []);
+
+  useEffect(() => {
+    if (!uid || !activeChatId) return;
+
+    const msgsRef = collection(db, "users", uid, "chats", activeChatId, "messages");
+    const q = query(msgsRef, orderBy("createdAt", "asc"));
+
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const msgs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setChats((prev) =>
+          prev.map((c) => (c.id === activeChatId ? { ...c, messages: msgs } : c))
+        );
+        lastCountsRef.current[activeChatId] = msgs.length;
+      },
+      (err) => console.error("Failed to listen messages:", err)
+    );
+
+    return () => unsub();
+  }, [uid, activeChatId]);
+
+  const activeChatInList = useMemo(
+    () => chats.find((c) => c.id === activeChatId),
+    [chats, activeChatId]
+  );
+
+  const displayChat =
+    activeChatInList || (activeChatId ? { id: activeChatId, messages: [] } : null);
+
+  const activeChatMessages = displayChat?.messages ?? [];
 
   function handleAssistantChange(newAssistant) {
     setAssistant(newAssistant);
@@ -38,17 +140,12 @@ function App() {
 
   async function handleChatMessagesUpdate(id, messages) {
     const derivedTitle =
-      messages?.[0]?.content?.trim()?.split(/\s+/).slice(0, 7).join(" ") ||
-      null;
+      messages?.[0]?.content?.trim()?.split(/\s+/).slice(0, 7).join(" ") || null;
 
     setChats((prevChats) =>
       prevChats.map((chat) =>
         chat.id === id
-          ? {
-              ...chat,
-              title: chat.title ?? derivedTitle,
-              messages,
-            }
+          ? { ...chat, title: chat.title ?? derivedTitle, messages }
           : chat
       )
     );
@@ -60,11 +157,10 @@ function App() {
 
       const base = { createdAt: now(), updatedAt: now() };
       const payload =
-        derivedTitle != null
-          ? { ...base, title: derivedTitle }
-          : { ...base };
-
+        derivedTitle != null ? { ...base, title: derivedTitle } : { ...base };
       await setDoc(chatRef, payload, { merge: true });
+
+      const { model: selectedModelId, provider: selectedProvider } = pickModelInfo(assistant);
 
       const prevCount = lastCountsRef.current[id] ?? 0;
       const newOnes = messages.slice(prevCount);
@@ -73,15 +169,49 @@ function App() {
         const msgsCol = collection(db, "users", uid, "chats", id, "messages");
         for (const m of newOnes) {
           if (!m?.content) continue;
+
+          const isAssistant = (m.role ?? "user") === "assistant";
+
           await addDoc(msgsCol, {
             role: m.role || "user",
             content: m.content,
             createdAt: now(),
+
+            ...(isAssistant
+              ? {
+                  model: m.model ?? selectedModelId,
+                  ...(selectedProvider ? { provider: m.provider ?? selectedProvider } : {}),
+                }
+              : {}),
           });
         }
+
         lastCountsRef.current[id] = messages.length;
 
-        await setDoc(chatRef, { updatedAt: now() }, { merge: true });
+        await setDoc(
+          chatRef,
+          {
+            updatedAt: now(),
+            messageCount: messages.length,
+            currentModel: selectedModelId,
+            ...(selectedProvider ? { currentProvider: selectedProvider } : {}),
+          },
+          { merge: true }
+        );
+
+        setChats((prev) => {
+          const exists = prev.some((c) => c.id === id);
+          if (exists) return prev;
+          return [
+            {
+              id,
+              title: derivedTitle,
+              messageCount: messages.length,
+              messages,
+            },
+            ...prev,
+          ];
+        });
       }
     } catch (err) {
       console.error("Failed to mirror messages to Firestore:", err);
@@ -92,19 +222,18 @@ function App() {
     const id = uuidv4();
 
     setActiveChatId(id);
-    setChats((prevChats) => [...prevChats, { id, title: null, messages: [] }]);
     lastCountsRef.current[id] = 0;
 
-    // Firestore (لو متسجّل)
     try {
       if (uid) {
         const chatRef = doc(db, "users", uid, "chats", id);
         await setDoc(
           chatRef,
           {
-            title: null, // ما منكتب عنوان؛ رح ينعمل من أول رسالة
+            title: null,
             createdAt: now(),
             updatedAt: now(),
+            messageCount: 0,
           },
           { merge: true }
         );
@@ -114,12 +243,8 @@ function App() {
     }
   }
 
-  // 🔀 تغيير المحادثة النشطة + تنظيف المحادثات الفارغة محليًا (كما في كودك)
   function handleActiveChatIdChange(id) {
     setActiveChatId(id);
-    setChats((prevChats) =>
-      prevChats.filter(({ messages }) => messages.length > 0)
-    );
   }
 
   return (
@@ -131,7 +256,7 @@ function App() {
 
       <div className={styles.Content}>
         <Sidebar
-          chats={chats}
+          chats={chats}                     
           activeChatId={activeChatId}
           activeChatMessages={activeChatMessages}
           onActiveChatIdChange={handleActiveChatIdChange}
@@ -139,16 +264,16 @@ function App() {
         />
 
         <main className={styles.Main}>
-          {chats.map((chat) => (
+          {displayChat && (
             <Chat
-              key={chat.id}
+              key={displayChat.id}
               assistant={assistant}
-              isActive={chat.id === activeChatId}
-              chatId={chat.id}
-              chatMessages={chat.messages}
+              isActive
+              chatId={displayChat.id}
+              chatMessages={displayChat.messages}
               onChatMessagesUpdate={handleChatMessagesUpdate}
             />
-          ))}
+          )}
 
           <div className={styles.Configuration}>
             <Assistant onAssistantChange={handleAssistantChange} />

@@ -1,94 +1,110 @@
 import { useEffect, useState } from "react";
-import { Loader } from "../Loader/Loader";
+import styles from "./Chat.module.css";
 import { Messages } from "../Messages/Messages";
 import { Controls } from "../Controls/Controls";
-import styles from "./Chat.module.css";
 
 export function Chat({
   assistant,
   isActive = false,
   chatId,
-  chatMessages,
+  chatMessages = [],
   onChatMessagesUpdate,
 }) {
-  const [messages, setMessages] = useState([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isStreaming, setIsStreaming] = useState(false);
+  const [messages, setMessages] = useState(chatMessages);
+  const [isSending, setIsSending] = useState(false);
 
   useEffect(() => {
     setMessages(chatMessages);
-
-    if (assistant?.name === "googleai") {
-      assistant.createChat(chatMessages);
+    if (assistant?.name === "googleai" && typeof assistant.createChat === "function") {
+      try { assistant.createChat(chatMessages); } catch { /* noop */ }
     }
   }, [chatId]);
 
   useEffect(() => {
-    onChatMessagesUpdate(chatId, messages);
-  }, [messages]);
+    setMessages(chatMessages);
+  }, [chatMessages]);
 
-  function updateLastMessageContent(content) {
-    setMessages((prevMessages) =>
-      prevMessages.map((message, index) =>
-        index === prevMessages.length - 1
-          ? { ...message, content: `${message.content}${content}` }
-          : message
-      )
-    );
+  async function* getStream(prompt, history) {
+    if (typeof assistant?.stream === "function") {
+      const s = await assistant.stream(prompt, history);
+      if (s && s[Symbol.asyncIterator]) {
+        for await (const chunk of s) yield chunk;
+        return;
+      }
+    }
+    if (typeof assistant?.chatStream === "function") {
+      const s = await assistant.chatStream(prompt, history);
+      if (s && s[Symbol.asyncIterator]) {
+        for await (const chunk of s) yield chunk;
+        return;
+      }
+    }
+    const full =
+      (await assistant?.chat?.(prompt, history)) ??
+      "";
+    yield full;
   }
 
-  function addMessage(message) {
-    setMessages((prevMessages) => [...prevMessages, message]);
+  function chunkText(chunk) {
+    if (typeof chunk === "string") return chunk;
+    if (chunk?.content) return String(chunk.content);
+    if (chunk?.delta?.content) return String(chunk.delta.content);
+    if (chunk?.token) return String(chunk.token);
+    if (chunk?.text) return String(chunk.text);
+    return "";
   }
 
-  async function handleContentSend(content) {
-    addMessage({ content, role: "user" });
-    setIsLoading(true);
+  async function handleSend(content) {
+    if (!content?.trim()) return;
+    if (!assistant || !isActive) return;
+
+    setIsSending(true);
+
+    const withUser = [...messages, { role: "user", content }];
+    setMessages(withUser);
+    onChatMessagesUpdate(chatId, withUser);
+
+    let local = [...withUser, { role: "assistant", content: "" }];
+    setMessages(local);
+
+    const historyForModel = withUser.map(({ role, content }) => ({ role, content }));
+
     try {
-      const result = await assistant.chatStream(
-        content,
-        messages.filter(({ role }) => role !== "system")
-      );
+      for await (const chunk of getStream(content, historyForModel)) {
+        const piece = chunkText(chunk);
+        if (!piece) continue;
 
-      let isFirstChunk = false;
-      for await (const chunk of result) {
-        if (!isFirstChunk) {
-          isFirstChunk = true;
-          addMessage({ content: "", role: "assistant" });
-          setIsLoading(false);
-          setIsStreaming(true);
-        }
-
-        updateLastMessageContent(chunk);
+        local = [...local];
+        const last = local[local.length - 1];
+        local[local.length - 1] = {
+          ...last,
+          content: (last.content || "") + piece,
+        };
+        setMessages(local);
       }
 
-      setIsStreaming(false);
-    } catch (error) {
-      addMessage({
-        content:
-          error?.message ??
-          "Sorry, I couldn't process your request. Please try again!",
-        role: "system",
-      });
-      setIsLoading(false);
-      setIsStreaming(false);
+      onChatMessagesUpdate(chatId, local);
+    } catch (err) {
+      local = [...local];
+      local[local.length - 1] = {
+        role: "assistant",
+        content: ` Error: ${String(err)}`,
+      };
+      setMessages(local);
+      onChatMessagesUpdate(chatId, local);
+    } finally {
+      setIsSending(false);
     }
   }
 
-  if (!isActive) return null;
-
   return (
-    <>
-      {isLoading && <Loader />}
-
-      <div className={styles.Chat}>
-        <Messages messages={messages} />
-      </div>
-
+    <div className={styles.Chat} data-active={isActive}>
+      <Messages chatId={chatId} messages={messages} />
       <Controls
-        isDisabled={isLoading || isStreaming}
-        onSend={handleContentSend}
+        isDisabled={!assistant || !isActive || isSending}
+        onSend={handleSend}
       />
-    </>
+    </div>
   );
 }
+export default Chat;

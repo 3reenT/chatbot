@@ -13,4 +13,7 @@ await addDoc(collection(db, "users", uid, "chats", chatId, "messages"), {
   role,
   content,
   createdAt: now(), 
+  currentProvider: selectedProvider,
+  currentModel: selectedModelId,
+
 });

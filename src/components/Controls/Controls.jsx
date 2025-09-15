@@ -8,7 +8,7 @@ export function Controls({ isDisabled = false, onSend }) {
 
   useEffect(() => {
     if (!isDisabled) {
-      textareaRef.current.focus();
+      textareaRef.current?.focus();
     }
   }, [isDisabled]);
 
@@ -17,10 +17,10 @@ export function Controls({ isDisabled = false, onSend }) {
   }
 
   function handleContentSend() {
-    if (content.length > 0) {
-      onSend(content);
-      setContent("");
-    }
+    const text = content.trim();
+    if (!text) return;
+    onSend?.(text);
+    setContent("");
   }
 
   function handleEnterPress(event) {
@@ -29,6 +29,8 @@ export function Controls({ isDisabled = false, onSend }) {
       handleContentSend();
     }
   }
+
+  const sendDisabled = isDisabled || content.trim().length === 0;
 
   return (
     <div className={styles.Controls}>
@@ -45,10 +47,13 @@ export function Controls({ isDisabled = false, onSend }) {
           onKeyDown={handleEnterPress}
         />
       </div>
+
       <button
+        type="button"
         className={styles.Button}
-        disabled={isDisabled}
+        disabled={sendDisabled}
         onClick={handleContentSend}
+        aria-label="Send message"
       >
         <SendIcon />
       </button>
@@ -58,14 +63,10 @@ export function Controls({ isDisabled = false, onSend }) {
 
 function SendIcon() {
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      height="24px"
-      viewBox="0 -960 960 960"
-      width="24px"
-      fill="#5f6368"
-    >
-      <path d="M120-160v-240l320-80-320-80v-240l760 320-760 320Z" />
-    </svg>
+    <span className={styles.Icon} aria-hidden>
+      send
+    </span>
   );
 }
+
+export default Controls;

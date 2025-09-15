@@ -1,49 +1,78 @@
 .Messages {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  height: 100%;
-  padding: 8px;
+  gap: 10px;
+
+  flex: 1;
+  min-height: 0;
+  padding: 16px;
+
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
+
+.Messages::after { content: ""; flex: 1; }
 
 .Group {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
-
-.Group:nth-last-of-type(2) {
-  /* 8px - gap between groups */
-  min-height: calc(100% - 8px);
+  gap: 10px;
 }
 
 .Message {
-  width: 90%;
-  padding: 0 16px;
-  border-radius: 16px;
+  max-width: min(720px, 78%);
+  padding: 10px 14px;
+  border-radius: 18px;
+  line-height: 1.5;
   font-size: 14px;
-
-  &[data-role="system"] {
-    background: light-dark(#f9dbdb, #6d3030);
-  }
-
-  &[data-role="user"] {
-    align-self: flex-end;
-    background: light-dark(#f3f3f3, #303030);
-  }
-  &[data-role="assistant"] {
-    align-self: flex-start;
-    background: light-dark(#d4f8d4, #145214); 
-  }
+  word-break: break-word;
+  color: light-dark(#111, #eaeaea);
+  box-shadow: 0 1px 2px rgba(0,0,0,.06);
+  direction: auto; 
 }
 
+.Message[data-role="assistant"] {
+  align-self: flex-start;
+  background: #d9fdd3;         
+  color: #0b3a00;             
+}
+
+.Message[data-role="user"] {
+  align-self: flex-end;
+  background: light-dark(#f3f3f3, #2a2a2a);
+}
+
+.Message[data-role="system"] {
+  align-self: center;
+  background: light-dark(#fff7d6, #4a3b00);
+  color: light-dark(#3b2f00, #f5e3a1);
+}
+
+.Message + .Message[data-role="assistant"] { margin-top: 2px; }
+.Message + .Message[data-role="user"]      { margin-top: 2px; }
+
+.Markdown { white-space: pre-wrap; }
+.Markdown p { margin: 0; }
+.Markdown ul, .Markdown ol { margin: 6px 0 0 18px; }
+.Markdown code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  background: light-dark(#f6f8fa, #1b1b1b);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
 .Markdown pre {
+  margin: 6px 0 0;
   white-space: pre-wrap;
 }
-
 .Markdown pre:has(code) {
-  padding: 8px;
-  border-radius: 8px;
-  background: light-dark(#f9f9f9, #171717);
+  padding: 10px;
+  border-radius: 10px;
+  background: light-dark(#f6f8fa, #1b1b1b);
+  overflow-x: auto;
+}
+
+@media (max-width: 768px) {
+  .Message { max-width: 92%; }
 }
